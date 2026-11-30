@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e292b">
+  <meta name="description" content="Меняйте местами гостей пляжного бара и собирайте черепашек по три. Два уровня и шесть героев.">
+  <title>Пьяные черепашки · Последний панцирь</title>
+  <link rel="icon" href="assets/face-captain.webp" type="image/webp">
+  <link rel="preload" href="assets/display.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/vk-bridge-3.0.2/browser.min.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbol-bank">
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 0 1 5 .3c0 1.8-2.5 2.1-2.5 4.1m0 3h.01"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m2.8-9a8.4 8.4 0 0 1 0 12"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6"/></symbol>
+    <symbol id="i-hint" viewBox="0 0 24 24"><path d="M8.2 13a6.4 6.4 0 1 1 7.6 0c-.9.7-1.3 1.5-1.3 2.6v.9h-5v-.9c0-1.1-.4-1.9-1.3-2.6zM9.6 20h4.8m-3.5 2h2.2"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3.5 4.5v5.8h5.8M4 10a8.2 8.2 0 1 1 .9 7.2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 2.5 6.6 7.1.6-5.5 4.6 1.7 7-5.8-3.9-6 3.9 1.8-7-5.5-4.6 7.2-.6z"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M3 8h16M15 4l4 4-4 4M21 16H5m4-4-4 4 4 4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="2.4" y="9" width="5.1" height="5.6" rx="1"/><rect x="9.5" y="9" width="5.1" height="5.6" rx="1"/><rect x="16.6" y="9" width="5.1" height="5.6" rx="1"/></symbol>
+    <symbol id="i-tray" viewBox="0 0 24 24"><path d="M3 15v4h18v-4"/><circle cx="6" cy="11" r="2.3"/><circle cx="12" cy="9" r="2.3"/><circle cx="18" cy="11" r="2.3"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V3m1 1c4-4 7 4 13 0l-1.2 4.1L20 12c-6 4-9-4-13 0"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12 5 5 10-10"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 16a6 6 0 1 1 12 0M12 2v3m7 1-2 2M5 6l2 2m14 3-2 1M3 11l2 1"/></symbol>
+  </svg>
+  <div class="scenery" aria-hidden="true"></div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 56 56" aria-hidden="true"><defs><clipPath id="stamp"><circle cx="28" cy="28" r="24"/></clipPath></defs><circle cx="28" cy="28" r="26" fill="#f8b66c" stroke="#131f21" stroke-width="2"/><g clip-path="url(#stamp)"><path fill="#f68863" d="M1 1h55v49H1z"/><circle fill="#ffd28a" cx="35" cy="28" r="11"/><path fill="#275658" d="M0 35q12-3 29 1t29-2v23H0z"/><path fill="none" stroke="#e8c48c" stroke-linecap="round" stroke-width="1.6" d="M4 41q9-2 18 0t17 0m-23 5q8-1 14 0m7-7h8"/><g fill="#162f32"><path d="M9 43c4-6 7-15 8-24l2-1c0 10-1 20-4 28z"/><path d="M18 20C14 12 9 13 6 14c5-4 10-3 13 3 0-7-2-11-5-14 7 3 9 7 7 14 5-6 10-7 15-5-7 0-10 4-14 7 7-2 12 2 13 7-5-5-8-5-14-5 3 3 4 7 3 10-2-5-3-6-6-10-2 5-6 7-11 8 3-3 5-6 11-9z"/></g></g><circle cx="28" cy="28" r="24.5" stroke="#132d2f" fill="none" stroke-width="1.5"/></svg>
+        <div class="brand-type"><span>Пляжный бар</span><strong>Последний панцирь</strong></div>
+      </div>
+      <nav class="header-actions" aria-label="Настройки игры">
+        <button class="round" id="sound" type="button" aria-label="Звук" aria-pressed="true" title="Выключить звук"><svg class="ico"><use href="#i-sound"/></svg></button>
+        <button class="help-link" id="help" type="button"><svg class="ico"><use href="#i-help"/></svg><span>Как играть</span></button>
+      </nav>
+    </div>
+  </header>
+  <main class="game-layout">
+    <section class="introduction" aria-label="Об игре">
+      <button id="mode-button" class="mode-switch" type="button" aria-haspopup="dialog"><svg class="ico"><use id="mode-glyph" href="#i-grid"/></svg><span id="mode-name">Три в ряд</span><svg class="ico caret"><use href="#i-down"/></svg></button>
+      <h1><span class="line-one">Пьяные</span> <span class="line-two">черепашки</span><i class="starlet s1" aria-hidden="true">✦</i><i class="starlet s2" aria-hidden="true">✦</i></h1>
+      <p id="intro">Меняй соседних черепашек местами и собирай по три одинаковых в ряд.</p>
+    </section>
+    <section class="guest-card" aria-label="Гости бара">
+      <div class="guest-art">
+        <span class="postcard-stamp" aria-hidden="true"><svg class="ico"><use href="#i-sun"/></svg></span>
+        <div class="hero-shadow"></div><img id="parasol" src="assets/parasol.webp" alt="" draggable="false"><img id="guest-art" src="assets/captain.webp" alt="Капитан в белой фуражке отдаёт честь" draggable="false">
+      </div>
+      <div class="guest-caption">
+        <div class="guest-text" aria-live="polite"><div class="guest-kicker">Гости бара <span id="guest-index">01 / 06</span></div><h2 id="guest-name">Капитан</h2><p id="guest-quote">Отдаёт честь пляжному зонту.</p></div>
+        <div class="guest-arrows"><button id="guest-prev" class="card-arrow" aria-label="Предыдущая черепашка"><svg class="ico"><use href="#i-prev"/></svg></button><button id="guest-next" class="card-arrow" aria-label="Следующая черепашка"><svg class="ico"><use href="#i-next"/></svg></button></div>
+      </div>
+    </section>
+    <section class="play-area" aria-label="Игровое поле">
+      <div class="console">
+        <div class="console-top"><div class="level-info">
+          <button id="level-button" type="button" aria-haspopup="dialog"><span class="level-light"></span><span id="level-number">Уровень 1 / 2</span><svg class="ico caret"><use href="#i-down"/></svg></button>
+          <h2 id="level-name">Разминка у бара</h2>
+        </div><div class="moves-badge"><svg class="ico"><use id="stat-icon" href="#i-swap"/></svg><div><span id="stat-label">Ходы</span><strong id="stat">16</strong></div></div></div>
+        <div class="board-shell"><div id="board" aria-label="Игровое поле, используйте стрелки и Enter" role="group"></div><div id="burst" aria-hidden="true"></div></div>
+        <div id="waiting" class="waiting" hidden><div class="tray-heading"><span>Стойка</span><span id="tray-count">0 / 7</span></div><div id="seats" class="seats" role="list" aria-label="Места у стойки"></div></div>
+        <div class="score-block"><div class="score-line"><span class="score-label"><svg class="ico"><use id="goal-icon" href="#i-star"/></svg><span id="goal-label">Очки</span></span><span class="score-value"><strong id="score">0</strong><span class="score-slash"> / </span><span id="goal">600</span></span></div><div id="progress" class="progress" role="progressbar" aria-label="Цель уровня" aria-valuemin="0" aria-valuenow="0" aria-valuemax="600"><i></i></div></div>
+      </div>
+      <div class="board-actions"><button class="action-button hint-button" id="hint" type="button"><svg class="ico"><use href="#i-hint"/></svg>Подсказка</button><button class="action-button restart-button" id="restart" type="button"><svg class="ico"><use href="#i-reset"/></svg>Заново</button></div>
+      <div id="toast" class="toast" aria-hidden="true"></div>
+      <span id="announce" class="sr-only" role="status" aria-live="polite"></span>
+    </section>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-title"><button id="dialog-close" class="dialog-close round" aria-label="Закрыть окно"><svg class="ico"><use href="#i-close"/></svg></button><div id="dialog-body"></div></dialog>
+  <noscript>Для игры включите JavaScript в браузере.</noscript>
+</body>
+</html>
