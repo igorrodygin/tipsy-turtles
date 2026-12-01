@@ -35,7 +35,7 @@
   const oldPrefs = read('settings') || {};
   const prefs = {
     mode: oldPrefs.mode === 'tray' ? 'tray' : 'classic',
-    level: oldPrefs.level === 1 ? 1 : 0,
+    level: Number.isInteger(oldPrefs.level) && R.levels[oldPrefs.level] ? oldPrefs.level : 0,
     sound: oldPrefs.sound !== false,
     guest: Number.isInteger(oldPrefs.guest) && oldPrefs.guest >= 0 && oldPrefs.guest < 6 ? oldPrefs.guest : 0
   };
@@ -50,26 +50,43 @@
   const level = () => R.levels[prefs.level];
   const classic = () => prefs.mode === 'classic';
   const activeKey = () => prefs.mode + '-' + prefs.level;
+  const capacity = () => level().seats || R.trayCapacity;
   const fmt = n => n.toLocaleString('ru-RU');
   function save() {
     write(activeKey(), state);
+    if (state.status === 'won') write('won-' + activeKey(), true);
     write('settings', prefs);
   }
   function freshState() {
     const conf = level();
-    return classic() ? { grid: R.newGrid(conf), score: 0, moves: conf.moves, status: 'playing' } : { ...R.newTray(conf), status: 'playing' };
+    return classic() ? { grid: R.newGrid(conf), score: 0, moves: conf.moves, mission: R.newMission(conf), status: 'playing' } : { ...R.newTray(conf), status: 'playing' };
+  }
+  function validMission(mission, cfg) {
+    if (!mission) return !!cfg.goal;
+    const orders = cfg.orders || [], lamps = cfg.lamps || [];
+    return Array.isArray(mission.caught) && mission.caught.length === orders.length &&
+      mission.caught.every((n, i) => Number.isInteger(n) && n >= 0 && n <= orders[i].count) &&
+      Array.isArray(mission.lit) && mission.lit.every(i => lamps.includes(i)) &&
+      new Set(mission.lit).size === mission.lit.length;
   }
   function valid(saved) {
     if (!saved || !['playing', 'won', 'lost'].includes(saved.status)) return false;
     const cfg = level(), integers = list => list.every(Number.isInteger);
     if (classic()) {
       if (!Array.isArray(saved.grid) || saved.grid.length !== cfg.size ** 2 || !saved.grid.every(x => cfg.types.includes(x)) || !integers([saved.score, saved.moves]) || saved.score < 0 || saved.moves < 0 || saved.moves > cfg.moves || R.matches(saved.grid, cfg.size).length) return false;
-      return saved.status !== 'playing' || (saved.moves > 0 && saved.score < cfg.goal && R.moves(saved.grid, cfg.size).length > 0);
+      if (!validMission(saved.mission, cfg)) return false;
+      const met = R.goalMet(cfg, saved.score, saved.mission || R.newMission(cfg));
+      if (saved.status === 'won') return met;
+      if (saved.status === 'lost') return !met && saved.moves === 0;
+      return !met && saved.moves > 0 && R.moves(saved.grid, cfg.size).length > 0;
     }
-    if (!Array.isArray(saved.piles) || saved.piles.length !== cfg.lanes || !Array.isArray(saved.tray) || saved.tray.length > R.trayCapacity || !integers([saved.total, saved.cleared]) || saved.total !== cfg.groups * 3 || saved.cleared < 0 || saved.cleared % 3 !== 0) return false;
+    if (!Array.isArray(saved.piles) || saved.piles.length !== cfg.lanes || !Array.isArray(saved.tray) || saved.tray.length > capacity() || !integers([saved.total, saved.cleared]) || saved.total !== cfg.groups * 3 || saved.cleared < 0 || saved.cleared % 3 !== 0) return false;
     if (!saved.piles.every(p => Array.isArray(p) && p.length <= Math.ceil(saved.total / cfg.lanes))) return false;
     const left = saved.piles.flat();
-    return [...left, ...saved.tray].every(t => cfg.trayTypes.includes(t)) && left.length + saved.tray.length + saved.cleared === saved.total;
+    if (![...left, ...saved.tray].every(t => cfg.trayTypes.includes(t)) || left.length + saved.tray.length + saved.cleared !== saved.total) return false;
+    if (saved.status === 'won') return saved.cleared === saved.total;
+    if (saved.status === 'lost') return saved.tray.length === capacity();
+    return left.length > 0 && saved.tray.length < capacity();
   }
   function syncSound() {
     const el = $('sound');
@@ -215,47 +232,65 @@
     board.setAttribute('aria-busy', String(value));
     $('hint').disabled = value || state.status !== 'playing';
   }
-  function updateStats(visibleScore) {
-    const ln = level(), isClassic = classic(), score = isClassic ? (visibleScore ?? state.score ) : state.cleared / 3, goal = isClassic ? ln.goal : ln.groups;
+  function objectives(cfg, mission) {
+    const rows = (cfg.orders || []).map(({ guest, count }, i) => ({
+      name: R.crew[guest].name, count: mission.caught[i], target: count,
+      picture: `<img src="${face(guest)}" alt="">`
+    }));
+    if (cfg.lamps) rows.push({ name: 'Фонари', count: mission.lit.length, target: cfg.lamps.length, picture: icon('lamp') });
+    return rows;
+  }
+  function updateStats(visibleScore, visibleMission) {
+    const ln = level(), isClassic = classic(), mission = visibleMission || state.mission;
+    const rows = isClassic && !ln.goal ? objectives(ln, mission) : [];
+    const score = rows.length ? rows.reduce((sum, row) => sum + row.count, 0) : isClassic ? (visibleScore ?? state.score) : state.cleared / 3;
+    const goal = rows.length ? rows.reduce((sum, row) => sum + row.target, 0) : isClassic ? ln.goal : ln.groups;
     $('level-name').textContent = ln.title;
-    $('level-number').textContent = `Уровень ${prefs.level + 1} / 2`;
+    $('level-number').textContent = `Уровень ${prefs.level + 1} / ${R.levels.length}`;
     $('stat-label').textContent = isClassic ? 'Ходы' : 'Места';
-    $('stat').textContent = isClassic ? state.moves : R.trayCapacity - state.tray.length;
+    $('stat').textContent = isClassic ? state.moves : capacity() - state.tray.length;
     $('stat-icon').setAttribute('href', isClassic ? '#i-swap' : '#i-tray');
-    document.querySelector('.moves-badge').classList.toggle('low', isClassic ? state.moves <= 3 : state.tray.length >= 5);
+    document.querySelector('.moves-badge').classList.toggle('low', isClassic ? state.moves <= 3 : capacity() - state.tray.length <= 2);
+    $('ordinary-goal').hidden = !!rows.length;
+    $('mission-goals').hidden = !rows.length;
+    $('mission-goals').innerHTML = rows.map(row => `<span class="mission-item${row.count === row.target ? ' done' : ''}">${row.picture}<span>${row.name}</span><b>${row.count} / ${row.target}</b>${row.count === row.target ? icon('check') : ''}</span>`).join('');
     $('goal-label').textContent = isClassic ? 'Очки' : 'Собрано троек';
     $('goal-icon').setAttribute('href', isClassic ? '#i-star' : '#i-flag');
     $('score').textContent = fmt(score);
     $('goal').textContent = fmt(goal);
     $('progress').setAttribute('aria-valuemax', goal);
     $('progress').setAttribute('aria-valuenow', Math.min(score, goal));
+    $('progress').setAttribute('aria-valuetext', rows.length ? rows.map(r => `${r.name}: ${r.count} из ${r.target}`).join(', ') : `${fmt(score)} из ${fmt(goal)}`);
     $('progress').querySelector('i').style.width = Math.min(100, 100 * score / goal) + '%';
     $('waiting').hidden = isClassic;
     panel.classList.toggle('tray-mode', !isClassic);
     $('mode-name').textContent = modeNames[prefs.mode];
     $('mode-glyph').setAttribute('href', isClassic ? '#i-grid' : '#i-tray');
-    $('intro').textContent = modeIntro[prefs.mode];
+    $('intro').textContent = isClassic ? (ln.brief || modeIntro.classic) :
+      ln.seats ? 'За одним местом бронь. Собирай гостей по трое, пока у стойки есть свободные места.' : modeIntro.tray;
     if (!isClassic) renderSeats();
   }
   function renderSeats() {
-    $('tray-count').textContent = `${state.tray.length} / ${R.trayCapacity}`;
+    $('tray-count').textContent = `${state.tray.length} / ${capacity()}`;
     $('seats').innerHTML = Array.from({ length: R.trayCapacity }, (_, i) => {
+      if (i >= capacity()) return `<div class="seat reserved" role="listitem" aria-label="Место забронировано">${icon('lock')}</div>`;
       const t = state.tray[i];
       return t === undefined ? '<div class="seat" role="listitem" aria-label="Свободно"></div>' : `<div class="seat occupied t${t}" role="listitem" aria-label="${R.crew[t].name}"><img src="${face(t)}" alt=""></div>`;
     }).join('');
   }
-  function tile(t, i, n, front=true, lane=-1, fall=0) {
+  function tile(t, i, n, front=true, lane=-1, fall=0, lamp=false) {
     if (t === undefined) return '<div class="empty-cell" aria-hidden="true"></div>';
     const img = `<img src="${face(t)}" alt="" draggable="false">`;
     if (!front) return `<div class="tile buried t${t}" data-buried="true" aria-hidden="true">${img}</div>`;
     const row = Math.floor(i / n) + 1, col = i % n + 1, isSelected = selected === i;
-    const aria = classic() ? `${R.crew[t].name}, ряд ${row}, столбец ${col}` : `${R.crew[t].name}, очередь ${col}`;
-    return `<button type="button" class="tile t${t}${isSelected ? ' selected' : ''}${fall ? ' dropping' : ''}" ${fall ? `style="--fall:-${fall * 105}%"` : ''} tabindex="${i === focusCell ? 0 : -1}" data-index="${i}" data-lane="${lane}" data-type="${t}" data-quirk="${quirks[t]}" aria-label="${aria}"${classic() ? ` aria-pressed="${isSelected}"` : ''}>${img}</button>`;
+    const aria = classic() ? `${R.crew[t].name}, ряд ${row}, столбец ${col}${lamp ? ', фонарь' : ''}` : `${R.crew[t].name}, очередь ${col}`;
+    return `<button type="button" class="tile t${t}${isSelected ? ' selected' : ''}${fall ? ' dropping' : ''}${lamp ? ' with-lamp' : ''}" ${fall ? `style="--fall:-${fall * 105}%"` : ''} tabindex="${i === focusCell ? 0 : -1}" data-index="${i}" data-lane="${lane}" data-type="${t}" data-quirk="${quirks[t]}" aria-label="${aria}"${classic() ? ` aria-pressed="${isSelected}"` : ''}>${img}${lamp ? `<span class="lamp-mark">${icon('lamp')}</span>` : ''}</button>`;
   }
-  function renderBoard(grid=null, fall=[]) {
+  function renderBoard(grid=null, fall=[], mission=state.mission) {
     const cfg = level(), n = classic() ? cfg.size : cfg.lanes;
     board.style.setProperty('--n', n);
-    if (classic()) board.innerHTML = (grid || state.grid).map((t, i) => tile(t, i, n, true, -1, fall[i])).join('');
+    if (classic()) board.innerHTML = (grid || state.grid).map((t, i) =>
+      tile(t, i, n, true, -1, fall[i], cfg.lamps?.includes(i) && !mission.lit.includes(i))).join('');
     else {
       const lowest = (n - 1 ) *n;
       if (!state.piles[focusCell % n]?.length || focusCell < lowest) {
@@ -298,8 +333,10 @@
     dialog.classList.remove('end-dialog');
     prefs.mode = mode;
     prefs.level = index;
-    const saved = fresh ? null : read(activeKey());
-    state = valid(saved) && !(replayFinished && saved.status !== 'playing') ? saved : freshState();
+    const saved = read(activeKey());
+    if (saved?.status === 'won') write('won-' + activeKey(), true);
+    state = !fresh && valid(saved) && !(replayFinished && saved.status !== 'playing') ? saved : freshState();
+    if (classic() && !state.mission) state.mission = R.newMission(level());
     updateStats();
     renderBoard();
     setBusy(false);
@@ -343,39 +380,28 @@
       restoreFocus(wasBoard);
       return;
     }
-    let grid = state.grid.slice();
-    R.exchange(grid, a, b);
-    const waves = [];
     const startScore = state.score;
-    let hits = R.matches(grid, conf.size);
-    while (hits.length) {
-      const next = R.refill(grid, conf, hits), earned = R.points(hits.length, waves.length + 1);
-      waves.push({ grid, hits, next, earned });
-      state.score += earned;
-      grid = next.grid;
-      hits = R.matches(grid, conf.size);
-    }
-    state.moves--;
-    state.status = state.score >= conf.goal ? 'won' : state.moves === 0 ? 'lost' : 'playing';
-    const stuck = state.status === 'playing' && !R.moves(grid, conf.size).length;
-    state.grid = stuck ? R.remix(grid, conf) : grid;
+    const result = R.resolveTurn(state, conf, a, b), { waves, stuck } = result;
+    state = result.state;
     save();
-    updateStats(startScore);
+    updateStats(startScore, waves[0].before);
     playNotes([320], .024);
     await slide(a, b, true);
     if (turn !== epoch)return;
     let shown = startScore;
     for (let w = 0; w < waves.length; w++) {
       const wave = waves[w];
-      renderBoard(wave.grid);
+      renderBoard(wave.grid, [], wave.before);
       wave.hits.forEach(i => elementAt(i)?.classList.add('matched'));
-      burst((w ? `Каскад ×${Math.min(w + 1, 4)}  ` : '' ) +`+${wave.earned}`);
+      const newLights = wave.mission.lit.filter(cell => !wave.before.lit.includes(cell));
+      newLights.forEach(i => elementAt(i)?.classList.add('lighting'));
+      burst(newLights.length ? `Фонари +${newLights.length}` : (w ? `Каскад ×${Math.min(w + 1, 4)}  ` : '') + `+${wave.earned}`);
       playNotes([440 + w * 62, 554 + w * 80, 660 + w * 94], .042, .048);
       shown += wave.earned;
-      updateStats(shown);
+      updateStats(shown, wave.mission);
       await beat(230);
       if (turn !== epoch)return;
-      renderBoard(wave.next.grid, wave.next.fall);
+      renderBoard(wave.next.grid, wave.next.fall, wave.mission);
       await beat(295);
       if (turn !== epoch)return;
     }
@@ -387,7 +413,8 @@
       endDialog();
       return;
     }
-    if (stuck)notify('Ходов больше не было. Черепашки поменялись местами.'); else say(`Плюс ${shown - startScore} очков. Счёт ${state.score} из ${conf.goal}. Осталось ходов: ${state.moves}.`);
+    if (stuck) notify('Ходов больше не было. Черепашки поменялись местами.');
+    else say(`${$('progress').getAttribute('aria-valuetext')}. Осталось ходов: ${state.moves}.`);
   }
   async function takeFromLane(lane, index) {
     if (busy || classic() || state.status !== 'playing' || !state.piles[lane]?.length)return;
@@ -398,10 +425,10 @@
     focusCell = index;
     const el = elementAt(index), chip = el?.querySelector('img'), from = chip?.getBoundingClientRect();
     const before = state.tray.slice();
-    const { t, triple } = R.take(state, lane);
-    state.status = state.cleared === state.total ? 'won' : state.tray.length === R.trayCapacity ? 'lost' : 'playing';
+    const { t, triple } = R.take(state, lane, capacity());
+    state.status = state.cleared === state.total ? 'won' : state.tray.length === capacity() ? 'lost' : 'playing';
     save();
-    const last = before.lastIndexOf(t), target = Math.min(last < 0 ? before.length : last + 1, R.trayCapacity - 1), seat = $('seats').children[target];
+    const last = before.lastIndexOf(t), target = Math.min(last < 0 ? before.length : last + 1, capacity() - 1), seat = $('seats').children[target];
     if (chip && from && seat) {
       const to = seat.getBoundingClientRect();
       const ghost = chip.cloneNode();
@@ -427,7 +454,7 @@
       burst('Тройка!');
       playNotes([440, 554, 740]);
       say('Тройка уехала! Места освободились.');
-    } else say(`У стойки ${state.tray.length} из семи.`);
+    } else say(`У стойки ${state.tray.length} из ${capacity()}.`);
     if (state.status !== 'playing')endDialog();
   }
   function tap(el) {
@@ -511,23 +538,13 @@
     clearHints();
     choose(-1);
     if (classic()) {
-      const available = R.moves(state.grid, level().size);
-      let best = null, bestCount = 0;
-      for (const [a, b] of available) {
-        R.exchange(state.grid, a, b);
-        const count = R.matches(state.grid, level().size).length;
-        R.exchange(state.grid, a, b);
-        if (count > bestCount) {
-          best = [a, b];
-          bestCount = count;
-        }
-      }
+      const best = R.bestMove(state, level());
       if (best) {
         best.forEach(i => elementAt(i)?.classList.add('hinted'));
         notify('Поменяй подсвеченных соседей местами.');
       }
     } else {
-      const lane = R.trayHint(state);
+      const lane = R.trayHint(state, capacity());
       if (lane >= 0) {
         board.querySelector(`[data-lane="${lane}"]`)?.classList.add('hinted');
         notify('Позови подсвеченную черепашку к стойке.');
@@ -556,26 +573,46 @@
     ] : [
       'Нажми на доступную черепашку в нижнем ряду любой очереди. Следующий гость сразу подойдёт ближе.',
       'Три одинаковых героя у стойки уезжают домой и освобождают три места.',
-      'Отправь домой всех. Если все семь мест заняты и тройки нет, уровень закончится.'
+      `Отправь домой всех. Доступно мест: ${capacity()}. Если они закончатся раньше, чем соберётся тройка, смена закончится.`
     ];
+    if (classic() && level().brief) rules.push(level().brief);
     const sampleTile = `<span class="sample-tile t0"><img src="${face(0)}" alt=""></span>`;
     show('help', kicker('help', modeNames[prefs.mode]) + '<h2 id="dialog-title">Как играть</h2><div class="help-triple" aria-hidden="true">' + sampleTile.repeat(3) + '</div><ol class="help-list">' + rules.map(x => `<li>${x}</li>`).join('') + '</ol>' + button('close', 'Понятно'));
   }
   function modesDialog() {
-    show('modes', kicker('grid', 'Правила игры') + '<h2 id="dialog-title">Режим игры</h2><div class="choices">' + Object.entries(modeNames).map(([mode, name]) => `<button class="choice ${mode === prefs.mode ? 'active' : ''}" data-action="mode" data-value="${mode}"><span class="choice-title">${icon(mode === 'classic' ? 'swap' : 'tray')}${name}</span><span class="choice-desc">${mode === 'classic' ? 'Меняй соседей местами и собирай линии.' : 'Собирай одинаковых гостей по трое у стойки на семь мест.'}</span></button>`).join('') + '</div>');
+    show('modes', kicker('grid', 'Правила игры') + '<h2 id="dialog-title">Режим игры</h2><div class="choices">' + Object.entries(modeNames).map(([mode, name]) => `<button class="choice ${mode === prefs.mode ? 'active' : ''}" data-action="mode" data-value="${mode}"><span class="choice-title">${icon(mode === 'classic' ? 'swap' : 'tray')}${name}</span><span class="choice-desc">${mode === 'classic' ? 'Меняй соседей местами и собирай линии.' : 'Выбирай гостей из очередей и собирай тройки у стойки.'}</span></button>`).join('') + '</div>');
   }
   function levelsDialog() {
-    show('levels', kicker('flag', modeNames[prefs.mode]) + '<h2 id="dialog-title">Выбери уровень</h2><div class="choices">' + R.levels.map((cfg, i) => `<button class="choice ${i === prefs.level ? 'active' : ''}" data-action="level" data-value="${i}"><span class="choice-tag">Уровень ${i + 1}</span><span class="choice-title">${cfg.title}</span><span class="choice-desc">${classic() ? `${cfg.size}×${cfg.size} · ${fmt(cfg.goal)} очков за ${cfg.moves} ходов` : `${cfg.trayTypes.length} вида гостей · ${cfg.groups} троек · ${cfg.lanes} очередей`}</span></button>`).join('') + '</div>');
+    const cards = R.levels.map((cfg, i) => {
+      const key = prefs.mode + '-' + i;
+      const won = read('won-' + key) || read(key)?.status === 'won';
+      const targets = cfg.goal ? fmt(cfg.goal) + ' очков' :
+        objectives(cfg, R.newMission(cfg)).map(o => o.name + ' ×' + o.target).join(' · ');
+      const desc = classic() ? `${targets} · Ходы: ${cfg.moves}` : `Тройки: ${cfg.groups} · Очереди: ${cfg.lanes} · Места: ${cfg.seats || R.trayCapacity}`;
+      return `<button class="choice ${i === prefs.level ? 'active' : ''}" data-action="level" data-value="${i}"${i === prefs.level ? ' aria-current="true"' : ''}><span class="choice-tag">Уровень ${i + 1}${won ? ' · Пройден' : ''}</span><span class="choice-title">${cfg.title}</span><span class="choice-desc">${desc}</span></button>`;
+    });
+    show('levels', kicker('flag', modeNames[prefs.mode]) + '<h2 id="dialog-title">Выбери уровень</h2><div class="choices level-choices">' + cards.join('') + '</div>');
   }
   function restartDialog() {
     show('restart', kicker('reset', level().title) + '<h2 id="dialog-title">Сыграть заново?</h2><p>Черепашки займут новые места. Текущая попытка начнётся сначала.</p>' + button('fresh', 'Начать заново') + button('close', 'Продолжить игру', false));
   }
   function endDialog() {
-    const won = state.status === 'won', next = won && prefs.level === 0;
-    const title = won ? (next ? 'Уровень пройден!' : 'Бар закрыт!' ) : (classic() ? 'Ходы закончились' : 'Стойка заполнена');
-    const message = won ? (next ? 'Первая компания собралась. Впереди «Последний заказ».' : 'Последний заказ выполнен. Черепашки отправляются домой!' ) : (classic() ? 'До цели осталось ' + fmt(Math.max(0, level().goal - state.score)) + ' очков. На новом поле можно попробовать ещё раз.' : 'Семь мест заняты. В следующий раз оставь место для третьего гостя.');
-    const score = classic() ? fmt(state.score) + ' / ' + fmt(level().goal) + ' очков' : state.cleared / 3 + ' / ' + level().groups + ' троек';
-    show('result', `<img class="result-art" src="${face(won ? (next ? 0 : 2 ) : 4)}" alt="">` + kicker(won ? 'star' : 'flag', `Уровень ${prefs.level + 1} / 2`) + `<h2 id="dialog-title">${title}</h2><p>${message}</p><div class="result-score">${icon('star')}${score}</div>` + button(next ? 'next' : 'fresh', next ? 'Играть второй уровень' : won ? 'Сыграть ещё раз' : 'Попробовать ещё') + button('levels', 'Выбрать уровень', false));
+    const won = state.status === 'won', next = won && prefs.level < R.levels.length - 1;
+    const title = won ? (next ? 'Уровень пройден!' : 'Рассвет в бухте!') : (classic() ? 'Ходы закончились' : 'Стойка заполнена');
+    let message, score;
+    if (!classic()) {
+      message = 'Все свободные места заняты. Попробуй раньше освободить пару, позвав третьего гостя.';
+      score = `Тройки: ${state.cleared / 3} / ${level().groups}`;
+    } else if (level().goal) {
+      message = `До цели осталось ${fmt(Math.max(0, level().goal - state.score))} очков.`;
+      score = `${fmt(state.score)} / ${fmt(level().goal)} очков`;
+    } else {
+      const rows = objectives(level(), state.mission);
+      message = 'Осталось собрать: ' + rows.filter(r => r.count < r.target).map(r => r.name + ' ×' + (r.target - r.count)).join(', ') + '.';
+      score = rows.map(r => r.name + ' ' + r.count + '/' + r.target).join(' · ');
+    }
+    if (won) message = next ? `Впереди «${R.levels[prefs.level + 1].title}».` : 'Последние гости разошлись, и над бухтой встаёт солнце. Смена окончена!';
+    show('result', `<img class="result-art" src="${face(won ? (next ? 0 : 2) : 4)}" alt="">` + kicker(won ? 'star' : 'flag', `Уровень ${prefs.level + 1} / ${R.levels.length}`) + `<h2 id="dialog-title">${title}</h2><p>${message}</p><div class="result-score">${icon('star')}${score}</div>` + button(next ? 'next' : 'fresh', next ? 'Следующий уровень' : won ? 'Сыграть ещё раз' : 'Попробовать ещё') + button('levels', 'Выбрать уровень', false));
     playNotes(won ? [440, 554, 660, 880] : [330, 293, 220], .04, .1);
   }
   function dismiss() {
@@ -613,7 +650,7 @@
       return;
     }
     if (act === 'next') {
-      start(prefs.mode, 1, { fresh: true });
+      start(prefs.mode, prefs.level + 1, { replayFinished: true });
       return;
     }
     if (act === 'fresh')start(prefs.mode, prefs.level, { fresh: true });

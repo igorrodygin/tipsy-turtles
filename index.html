@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e292b">
-  <meta name="description" content="Меняйте местами гостей пляжного бара и собирайте черепашек по три. Два уровня и шесть героев.">
+  <meta name="description" content="Шесть уровней в пляжном баре: собирай черепашек, зажигай фонари на палубе и рассаживай гостей за стойкой.">
   <title>Пьяные черепашки · Последний панцирь</title>
   <link rel="icon" href="assets/face-captain.webp" type="image/webp">
   <link rel="preload" href="assets/display.woff" as="font" type="font/woff" crossorigin>
@@ -29,6 +29,8 @@
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="2.4" y="9" width="5.1" height="5.6" rx="1"/><rect x="9.5" y="9" width="5.1" height="5.6" rx="1"/><rect x="16.6" y="9" width="5.1" height="5.6" rx="1"/></symbol>
     <symbol id="i-tray" viewBox="0 0 24 24"><path d="M3 15v4h18v-4"/><circle cx="6" cy="11" r="2.3"/><circle cx="12" cy="9" r="2.3"/><circle cx="18" cy="11" r="2.3"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V3m1 1c4-4 7 4 13 0l-1.2 4.1L20 12c-6 4-9-4-13 0"/></symbol>
+    <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M9 6V5a3 3 0 0 1 6 0v1M6 7h12l-2 3 1 8H7l1-8zM6 21h12m-5-9-2 3h3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12 5 5 10-10"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 16a6 6 0 1 1 12 0M12 2v3m7 1-2 2M5 6l2 2m14 3-2 1M3 11l2 1"/></symbol>
   </svg>
@@ -64,12 +66,12 @@
     <section class="play-area" aria-label="Игровое поле">
       <div class="console">
         <div class="console-top"><div class="level-info">
-          <button id="level-button" type="button" aria-haspopup="dialog"><span class="level-light"></span><span id="level-number">Уровень 1 / 2</span><svg class="ico caret"><use href="#i-down"/></svg></button>
+          <button id="level-button" type="button" aria-haspopup="dialog"><span class="level-light"></span><span id="level-number">Уровень 1 / 6</span><svg class="ico caret"><use href="#i-down"/></svg></button>
           <h2 id="level-name">Разминка у бара</h2>
         </div><div class="moves-badge"><svg class="ico"><use id="stat-icon" href="#i-swap"/></svg><div><span id="stat-label">Ходы</span><strong id="stat">16</strong></div></div></div>
         <div class="board-shell"><div id="board" aria-label="Игровое поле, используйте стрелки и Enter" role="group"></div><div id="burst" aria-hidden="true"></div></div>
         <div id="waiting" class="waiting" hidden><div class="tray-heading"><span>Стойка</span><span id="tray-count">0 / 7</span></div><div id="seats" class="seats" role="list" aria-label="Места у стойки"></div></div>
-        <div class="score-block"><div class="score-line"><span class="score-label"><svg class="ico"><use id="goal-icon" href="#i-star"/></svg><span id="goal-label">Очки</span></span><span class="score-value"><strong id="score">0</strong><span class="score-slash"> / </span><span id="goal">600</span></span></div><div id="progress" class="progress" role="progressbar" aria-label="Цель уровня" aria-valuemin="0" aria-valuenow="0" aria-valuemax="600"><i></i></div></div>
+        <div class="score-block"><div id="ordinary-goal" class="score-line"><span class="score-label"><svg class="ico"><use id="goal-icon" href="#i-star"/></svg><span id="goal-label">Очки</span></span><span class="score-value"><strong id="score">0</strong><span class="score-slash"> / </span><span id="goal">600</span></span></div><div id="mission-goals" aria-label="Задачи уровня" hidden></div><div id="progress" class="progress" role="progressbar" aria-label="Цель уровня" aria-valuemin="0" aria-valuenow="0" aria-valuemax="600"><i></i></div></div>
       </div>
       <div class="board-actions"><button class="action-button hint-button" id="hint" type="button"><svg class="ico"><use href="#i-hint"/></svg>Подсказка</button><button class="action-button restart-button" id="restart" type="button"><svg class="ico"><use href="#i-reset"/></svg>Заново</button></div>
       <div id="toast" class="toast" aria-hidden="true"></div>

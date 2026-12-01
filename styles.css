@@ -1516,3 +1516,64 @@ dialog p {
 .guest-art>#guest-art.enter {
   animation:arrive .4s ease-out,lean 7s ease-in-out .4s infinite
 }
+
+#ordinary-goal[hidden], #mission-goals[hidden] { display: none; }
+#mission-goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  align-items: center;
+}
+.mission-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(.74rem, 1.4vw, .88rem);
+  font-weight: 600;
+  color: #e0ead5;
+}
+.mission-item img, .mission-item > .ico {
+  width: 23px;
+  height: 23px;
+  object-fit: contain;
+  color: #ffce75;
+}
+.mission-item b { color: #ffedc5; font-variant-numeric: tabular-nums; }
+.mission-item.done b, .mission-item.done .ico:last-child { color: #a6e5bb; }
+.mission-item.done .ico:last-child { width: 15px; }
+.tile.with-lamp { outline: 2px solid #ffd66d; outline-offset: -3px; }
+.lamp-mark {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 38%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: #362715;
+  background: #ffdc80;
+  border: 1.5px solid #4b3b22;
+  border-radius: 40% 14% 26% 14%;
+  box-shadow: 0 1px 3px #162b24aa;
+  pointer-events: none;
+}
+.lamp-mark .ico { width: 80%; height: 80%; stroke-width: 2.2; }
+.tile.lighting .lamp-mark { background: #fff7c0; box-shadow: 0 0 14px 5px #ffe588; }
+.seat.reserved {
+  background: repeating-linear-gradient(-45deg, #253b31, #253b31 4px, #2d4539 4px, #2d4539 8px);
+  color: #ead2a4;
+  border-style: dashed;
+}
+.seat.reserved .ico { width: 43%; height: 55%; }
+dialog:has(.level-choices) { width: min(600px, calc(100% - var(--safe-left) - var(--safe-right) - 28px)); }
+.level-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 520px) {
+  .level-choices { grid-template-columns: 1fr; }
+  .level-choices .choice { padding-block: 9px; }
+  #mission-goals { column-gap: 9px; }
+}
+@media (min-width: 901px) and (max-height: 750px) {
+  .game-layout { padding-top: 14px; padding-bottom: 10px; }
+  .play-area { max-width: min(100%, max(380px, calc(100svh - 270px))); justify-self: center; }
+}
