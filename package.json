@@ -1,0 +1,7 @@
+{
+  "name": "tipsy-turtles",
+  "private": true,
+  "version": "1.2.0",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node server/main.mjs", "test": "node --test server/test/payments.test.mjs" }
+}

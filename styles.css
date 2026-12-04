@@ -869,7 +869,7 @@ button,svg,img {
 }
 .seats {
   display:grid;
-  grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-columns:repeat(var(--seat-count,7),minmax(0,1fr));
   gap:5px
 }
 .seat {
@@ -974,6 +974,24 @@ dialog p {
 }
 .dialog-alt:hover {
   background:#345748
+}
+.reward-button {
+  color:#ffdda5;
+  border-color:#b18d54
+}
+.ad-status {
+  margin:0;
+  font-size:.87rem
+}
+.ad-status:not(:empty) {
+  margin-top:12px
+}
+#result-ads [hidden] {
+  display:none
+}
+.end-dialog button:disabled {
+  opacity:.65;
+  cursor:wait
 }
 .choices {
   display:grid;
@@ -1576,4 +1594,45 @@ dialog:has(.level-choices) { width: min(600px, calc(100% - var(--safe-left) - va
 @media (min-width: 901px) and (max-height: 750px) {
   .game-layout { padding-top: 14px; padding-bottom: 10px; }
   .play-area { max-width: min(100%, max(380px, calc(100svh - 270px))); justify-self: center; }
+}
+
+.theme-link svg { color:#f8cf91 }
+#shop-dialog { width:min(412px,calc(100% - 30px)); }
+#shop-dialog [hidden] { display:none }
+#shop-title { margin:0 34px 16px 0 }
+.shop-postcard {
+  position:relative; aspect-ratio:2.1; overflow:hidden; isolation:isolate;
+  border:2px solid #dbc18b; border-radius:12px;
+  background:#302b50 url('assets/moon-bay.webp') center 53%/cover;
+}
+.shop-postcard[data-sample="day"] { background-image:url('assets/lagoon.webp'); border-color:#f4d09a }
+.sample-crew {
+  position:absolute; display:flex; gap:3px; bottom:9px; right:9px;
+  padding:4px; background:#201c3e; border:1px solid #c6a76c; border-radius:9px; transform:rotate(-3deg)
+}
+.sample-crew img { width:clamp(27px,6vw,37px); aspect-ratio:1; object-fit:contain; background:#78b5ad; border-radius:5px }
+.sample-crew img:nth-child(2) { background:#df7982 }
+.sample-crew img:nth-child(3) { background:#e6b76e }
+.shop-postcard[data-sample="day"] .sample-crew { background:#203f38; border-color:#629781 }
+.theme-picker { display:grid; grid-template-columns:1fr 1.25fr; margin:12px 0; padding:3px; gap:3px; background:#142f2d; border-radius:12px }
+.theme-picker button { min-height:39px; font:inherit; font-weight:600; color:#cfdfd3; background:transparent; border:1px solid transparent; border-radius:9px }
+.theme-picker [aria-pressed="true"] { color:#fff1d2; background:#39574d; border-color:#859d82 }
+#shop-detail { margin:14px 0 2px }
+#shop-dialog .shop-status { margin:10px 0 0; color:#d7dfce; font-size:.87rem; line-height:1.4 }
+#shop-dialog .shop-status:empty { margin:0 }
+.shop-reset { display:block; margin:9px auto 0; padding:8px; background:transparent; color:var(--ivory); text-decoration:underline; font:inherit; font-size:.84rem }
+.shop-invitation { color:#ffe1aa; border-color:#9e835a }
+:root[data-bay="moon"] .scenery { background:#121830 }
+:root[data-bay="moon"] .scenery:before { background-image:url('assets/moon-bay.webp'); mix-blend-mode:normal; filter:none; opacity:.86 }
+:root[data-bay="moon"] .scenery:after { background:linear-gradient(115deg,#131329a6,#211b3b99 50%,#16182dc9) }
+:root[data-bay="moon"] .site-header { background:#1a2038ec; border-color:#b1b4df42 }
+:root[data-bay="moon"] .guest-art { background-image:url('assets/moon-bay.webp'); background-color:#332650 }
+:root[data-bay="moon"] .console { background:linear-gradient(145deg,#42415c,#2a2c49 40%,#24263e); border-color:#c5aa80; box-shadow:0 0 0 3px #1b1d32,0 0 0 4px #71637b,0 9px 0 3px #14152a9e,inset 0 2px 0 #efe4b538 }
+:root[data-bay="moon"] .board-shell { background:#1b2038; border-color:#74647f }
+:root[data-bay="moon"] .moves-badge, :root[data-bay="moon"] .waiting { background:#262842; border-color:#726b88 }
+:root[data-bay="moon"] .level-light { background:#f9d595; box-shadow:0 0 7px #f4bf80 }
+:root[data-bay="moon"] .guest-card { background:#eedabc }
+@media(max-width:520px) {
+  .header-actions .theme-link { width:35px; min-width:35px; height:35px; padding:0; justify-content:center; border-radius:50% }
+  .theme-link span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
 }

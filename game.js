@@ -40,7 +40,8 @@
     guest: Number.isInteger(oldPrefs.guest) && oldPrefs.guest >= 0 && oldPrefs.guest < 6 ? oldPrefs.guest : 0
   };
   let state, busy = false, epoch = 0, selected = -1, focusCell = 0, pointer = null, eatClickUntil = 0, toastTimer = 0, toneContext = null, dialogKind = '';
-  let hiddenByVK = false;
+  let hiddenByVK = false, adOnScreen = false, ads = null, finishedHere = false;
+  const shop = window.createTurtleShop();
   const activeTones = new Set();
   connectVK();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -50,7 +51,7 @@
   const level = () => R.levels[prefs.level];
   const classic = () => prefs.mode === 'classic';
   const activeKey = () => prefs.mode + '-' + prefs.level;
-  const capacity = () => level().seats || R.trayCapacity;
+  const capacity = (attempt = state) => (level().seats || R.trayCapacity) + (attempt?.rewardUsed === true ? 1 : 0);
   const fmt = n => n.toLocaleString('ru-RU');
   function save() {
     write(activeKey(), state);
@@ -70,7 +71,8 @@
       new Set(mission.lit).size === mission.lit.length;
   }
   function valid(saved) {
-    if (!saved || !['playing', 'won', 'lost'].includes(saved.status)) return false;
+    if (!saved || !['playing', 'won', 'lost'].includes(saved.status) ||
+        (saved.rewardUsed !== undefined && typeof saved.rewardUsed !== 'boolean')) return false;
     const cfg = level(), integers = list => list.every(Number.isInteger);
     if (classic()) {
       if (!Array.isArray(saved.grid) || saved.grid.length !== cfg.size ** 2 || !saved.grid.every(x => cfg.types.includes(x)) || !integers([saved.score, saved.moves]) || saved.score < 0 || saved.moves < 0 || saved.moves > cfg.moves || R.matches(saved.grid, cfg.size).length) return false;
@@ -80,13 +82,14 @@
       if (saved.status === 'lost') return !met && saved.moves === 0;
       return !met && saved.moves > 0 && R.moves(saved.grid, cfg.size).length > 0;
     }
-    if (!Array.isArray(saved.piles) || saved.piles.length !== cfg.lanes || !Array.isArray(saved.tray) || saved.tray.length > capacity() || !integers([saved.total, saved.cleared]) || saved.total !== cfg.groups * 3 || saved.cleared < 0 || saved.cleared % 3 !== 0) return false;
+    const seats = capacity(saved);
+    if (!Array.isArray(saved.piles) || saved.piles.length !== cfg.lanes || !Array.isArray(saved.tray) || saved.tray.length > seats || !integers([saved.total, saved.cleared]) || saved.total !== cfg.groups * 3 || saved.cleared < 0 || saved.cleared % 3 !== 0) return false;
     if (!saved.piles.every(p => Array.isArray(p) && p.length <= Math.ceil(saved.total / cfg.lanes))) return false;
     const left = saved.piles.flat();
     if (![...left, ...saved.tray].every(t => cfg.trayTypes.includes(t)) || left.length + saved.tray.length + saved.cleared !== saved.total) return false;
     if (saved.status === 'won') return saved.cleared === saved.total;
-    if (saved.status === 'lost') return saved.tray.length === capacity();
-    return left.length > 0 && saved.tray.length < capacity();
+    if (saved.status === 'lost') return saved.tray.length === seats;
+    return left.length > 0 && saved.tray.length < seats;
   }
   function syncSound() {
     const el = $('sound');
@@ -105,6 +108,9 @@
     bridge.subscribe(({ detail }) => {
       if (!detail) return;
       switch (detail.type) {
+        case 'VKWebAppBannerAdClosedByUser':
+          ads?.bannerClosed();
+          break;
         case 'VKWebAppUpdateConfig':
         case 'VKWebAppUpdateInsets':
           applyVKInsets(detail.data?.insets);
@@ -115,12 +121,25 @@
           break;
         case 'VKWebAppViewRestore':
           hiddenByVK = false;
+          shop.resume();
           break;
       }
     });
 
     // The board can render while VK acknowledges initialization.
-    bridge.send('VKWebAppInit').catch(error => {
+    bridge.send('VKWebAppInit').then(() => {
+      if (!(hasLaunchParams || hasNativeTransport || bridge.isWebView())) return;
+      shop.setBridge(bridge);
+      ads = window.createTurtleAds(bridge, {
+        visible: () => !hiddenByVK && !document.hidden,
+        onFullscreen: active => {
+          adOnScreen = active;
+          if (active) stopNotes();
+        }
+      });
+      ads.setMenu(dialog.open && dialogKind === 'levels');
+      prepareResultAds();
+    }).catch(error => {
       console.warn('VKWebAppInit: ошибка инициализации', error?.error_data?.error_code ?? '');
     });
   }
@@ -134,7 +153,7 @@
     }
   }
   function canPlaySound() {
-    return prefs.sound && !hiddenByVK && !document.hidden;
+    return prefs.sound && !hiddenByVK && !adOnScreen && !document.hidden;
   }
   function stopNotes() {
     for (const oscillator of activeTones) oscillator.stop();
@@ -267,12 +286,15 @@
     $('mode-name').textContent = modeNames[prefs.mode];
     $('mode-glyph').setAttribute('href', isClassic ? '#i-grid' : '#i-tray');
     $('intro').textContent = isClassic ? (ln.brief || modeIntro.classic) :
+      state.rewardUsed ? 'У стойки открыто дополнительное место до конца этой попытки.' :
       ln.seats ? 'За одним местом бронь. Собирай гостей по трое, пока у стойки есть свободные места.' : modeIntro.tray;
     if (!isClassic) renderSeats();
   }
   function renderSeats() {
     $('tray-count').textContent = `${state.tray.length} / ${capacity()}`;
-    $('seats').innerHTML = Array.from({ length: R.trayCapacity }, (_, i) => {
+    const seatCount = Math.max(R.trayCapacity, capacity());
+    $('seats').style.setProperty('--seat-count', seatCount);
+    $('seats').innerHTML = Array.from({ length: seatCount }, (_, i) => {
       if (i >= capacity()) return `<div class="seat reserved" role="listitem" aria-label="Место забронировано">${icon('lock')}</div>`;
       const t = state.tray[i];
       return t === undefined ? '<div class="seat" role="listitem" aria-label="Свободно"></div>' : `<div class="seat occupied t${t}" role="listitem" aria-label="${R.crew[t].name}"><img src="${face(t)}" alt=""></div>`;
@@ -323,6 +345,8 @@
   }
   function start(mode, index, { fresh=false, replayFinished=false }={}) {
     epoch++;
+    finishedHere = false;
+    ads?.setMenu(false);
     pointer = null;
     selected = -1;
     focusCell = 0;
@@ -382,7 +406,7 @@
     }
     const startScore = state.score;
     const result = R.resolveTurn(state, conf, a, b), { waves, stuck } = result;
-    state = result.state;
+    state = { ...state, ...result.state };
     save();
     updateStats(startScore, waves[0].before);
     playNotes([320], .024);
@@ -410,6 +434,7 @@
     setBusy(false);
     restoreFocus(wasBoard);
     if (state.status !== 'playing') {
+      finishedHere = true;
       endDialog();
       return;
     }
@@ -455,7 +480,10 @@
       playNotes([440, 554, 740]);
       say('Тройка уехала! Места освободились.');
     } else say(`У стойки ${state.tray.length} из ${capacity()}.`);
-    if (state.status !== 'playing')endDialog();
+    if (state.status !== 'playing') {
+      finishedHere = true;
+      endDialog();
+    }
   }
   function tap(el) {
     if (!el || busy || state.status !== 'playing')return;
@@ -553,6 +581,7 @@
   });
   function show(kind, content) {
     dialogKind = kind;
+    ads?.setMenu(kind === 'levels');
     dialog.classList.toggle('end-dialog', kind === 'result');
     $('dialog-body').innerHTML = content;
     if (!dialog.open)dialog.showModal();
@@ -612,10 +641,97 @@
       score = rows.map(r => r.name + ' ' + r.count + '/' + r.target).join(' · ');
     }
     if (won) message = next ? `Впереди «${R.levels[prefs.level + 1].title}».` : 'Последние гости разошлись, и над бухтой встаёт солнце. Смена окончена!';
-    show('result', `<img class="result-art" src="${face(won ? (next ? 0 : 2) : 4)}" alt="">` + kicker(won ? 'star' : 'flag', `Уровень ${prefs.level + 1} / ${R.levels.length}`) + `<h2 id="dialog-title">${title}</h2><p>${message}</p><div class="result-score">${icon('star')}${score}</div>` + button(next ? 'next' : 'fresh', next ? 'Следующий уровень' : won ? 'Сыграть ещё раз' : 'Попробовать ещё') + button('levels', 'Выбрать уровень', false));
+    const adControls = '<div id="result-ads">' +
+      '<button type="button" class="dialog-alt reward-button" data-action="reward" hidden>' +
+      (classic() ? 'Посмотреть рекламу и получить 3 хода' : 'Посмотреть рекламу и открыть ещё одно место') + '</button>' +
+      '<p class="ad-status" role="status"></p>' +
+      '<button type="button" class="dialog-alt" data-action="skip-wait" hidden>Продолжить без ожидания</button></div>';
+    show('result', `<img class="result-art" src="${face(won ? (next ? 0 : 2) : 4)}" alt="">` + kicker(won ? 'star' : 'flag', `Уровень ${prefs.level + 1} / ${R.levels.length}`) + `<h2 id="dialog-title">${title}</h2><p>${message}</p><div class="result-score">${icon('star')}${score}</div>` + button(next ? 'next' : 'fresh', next ? 'Следующий уровень' : won ? 'Сыграть ещё раз' : 'Попробовать ещё') + adControls + button('levels', 'Выбрать уровень', false));
+    prepareResultAds();
+    if (won && finishedHere) shop.inviteAfterWin($('dialog-body'));
     playNotes(won ? [440, 554, 660, 880] : [330, 293, 220], .04, .1);
   }
+  async function prepareResultAds() {
+    const slot = $('result-ads');
+    if (!ads || !slot || !dialog.open || dialogKind !== 'result' || slot.dataset.checked) return;
+    slot.dataset.checked = 'true';
+    if (state.status === 'lost' && !state.rewardUsed && await ads.available('reward') && slot.isConnected) {
+      slot.querySelector('[data-action="reward"]').hidden = false;
+    }
+    if (finishedHere && slot.isConnected && await ads.available('interstitial') && slot.isConnected) {
+      slot.dataset.interstitial = 'ready';
+    }
+  }
+  async function rewardAttempt() {
+    const slot = $('result-ads');
+    if (!ads || !slot || state.status !== 'lost' || state.rewardUsed) return;
+    const offer = slot.querySelector('[data-action="reward"]'), status = slot.querySelector('.ad-status');
+    if (offer.disabled || offer.hidden) return;
+    const attempt = state, turn = epoch;
+    offer.disabled = true;
+    slot.dataset.interstitial = 'used';
+    status.textContent = 'Открываем рекламу…';
+    // Recheck on tap. Stock can change while the result dialog is open.
+    const ready = await ads.available('reward');
+    if (turn !== epoch || attempt !== state || !slot.isConnected) return;
+    const completed = ready && await ads.present('reward');
+    if (turn !== epoch || attempt !== state || !slot.isConnected || state.status !== 'lost') return;
+    if (!completed) {
+      offer.hidden = true;
+      status.textContent = ready ? 'VK не подтвердил просмотр. Можно начать новую попытку.' : 'Реклама сейчас недоступна. Можно начать новую попытку.';
+      if (ready && await ads.available('reward') && turn === epoch && slot.isConnected && dialog.open && dialogKind === 'result') {
+        offer.disabled = false;
+        offer.hidden = false;
+        status.textContent = 'VK не подтвердил просмотр. Можно повторить или начать новую попытку.';
+      }
+      return;
+    }
+    state.rewardUsed = true;
+    state.status = 'playing';
+    if (classic()) {
+      state.moves = 3;
+      if (!R.moves(state.grid, level().size).length) state.grid = R.remix(state.grid, level());
+    }
+    const message = classic() ? 'Ещё 3 хода. Продолжаем!' : 'Дополнительное место открыто до конца попытки.';
+    // Persist the bonus and the claim together before returning control to the board.
+    finishedHere = false;
+    save();
+    dismiss();
+    updateStats();
+    renderBoard();
+    setBusy(false);
+    const activeTile = classic() ? elementAt(focusCell) : board.querySelector('[data-lane]');
+    activeTile?.focus({ preventScroll: true });
+    notify(message);
+  }
+  function leaveResult(action) {
+    ads?.abandon();
+    if (action === 'levels') levelsDialog();
+    else if (action === 'next') start(prefs.mode, prefs.level + 1, { replayFinished: true });
+    else start(prefs.mode, prefs.level, { fresh: true });
+  }
+  function finishRound(action) {
+    const slot = $('result-ads');
+    if (!ads || slot?.dataset.interstitial !== 'ready' || slot.querySelector('[data-action="reward"]').disabled) {
+      leaveResult(action);
+      return;
+    }
+    slot.dataset.interstitial = 'used';
+    const buttons = dialog.querySelectorAll('[data-action]:not([data-action="skip-wait"])');
+    buttons.forEach(b => { b.disabled = true; });
+    slot.querySelector('.ad-status').textContent = 'Открываем рекламу…';
+    const fallback = slot.querySelector('[data-action="skip-wait"]');
+    const waiting = setTimeout(() => { fallback.hidden = false; }, 1500);
+    const proceed = () => {
+      clearTimeout(waiting);
+      if (slot.isConnected && dialogKind === 'result') leaveResult(action);
+    };
+    fallback.addEventListener('click', proceed, { once: true });
+    ads.present('interstitial').then(proceed);
+  }
   function dismiss() {
+    ads?.setMenu(false);
+    dialogKind = '';
     dialog.close();
     if (state.status !== 'playing')endDialog();
   }
@@ -631,14 +747,18 @@
       return;
     }
     const el = e.target.closest('[data-action]');
-    if (!el)return;
+    if (!el || el.disabled || el.hidden)return;
     const act = el.dataset.action;
-    if (act === 'close') {
-      dismiss();
+    if (act === 'reward') {
+      rewardAttempt();
       return;
     }
-    if (act === 'levels') {
-      levelsDialog();
+    if (dialogKind === 'result' && ['fresh', 'next', 'levels'].includes(act)) {
+      finishRound(act);
+      return;
+    }
+    if (act === 'close') {
+      dismiss();
       return;
     }
     if (act === 'mode') {
@@ -647,10 +767,6 @@
     }
     if (act === 'level') {
       start(prefs.mode, Number(el.dataset.value), { replayFinished: true });
-      return;
-    }
-    if (act === 'next') {
-      start(prefs.mode, prefs.level + 1, { replayFinished: true });
       return;
     }
     if (act === 'fresh')start(prefs.mode, prefs.level, { fresh: true });

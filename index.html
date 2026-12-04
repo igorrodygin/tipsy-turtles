@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e292b">
   <meta name="description" content="Шесть уровней в пляжном баре: собирай черепашек, зажигай фонари на палубе и рассаживай гостей за стойкой.">
@@ -11,6 +12,8 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="vendor/vk-bridge-3.0.2/browser.min.js"></script>
   <script defer src="engine.js"></script>
+  <script defer src="vk-ads.js"></script>
+  <script defer src="shop.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
@@ -42,6 +45,7 @@
         <div class="brand-type"><span>Пляжный бар</span><strong>Последний панцирь</strong></div>
       </div>
       <nav class="header-actions" aria-label="Настройки игры">
+        <button id="shop-open" type="button" class="help-link theme-link" aria-haspopup="dialog" aria-label="Оформление бухты"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.9 14.4A8.4 8.4 0 0 1 9.6 4.1a8.4 8.4 0 1 0 10.3 10.3Z"/></svg><span>Оформление</span></button>
         <button class="round" id="sound" type="button" aria-label="Звук" aria-pressed="true" title="Выключить звук"><svg class="ico"><use href="#i-sound"/></svg></button>
         <button class="help-link" id="help" type="button"><svg class="ico"><use href="#i-help"/></svg><span>Как играть</span></button>
       </nav>
@@ -79,6 +83,23 @@
     </section>
   </main>
   <dialog id="dialog" aria-labelledby="dialog-title"><button id="dialog-close" class="dialog-close round" aria-label="Закрыть окно"><svg class="ico"><use href="#i-close"/></svg></button><div id="dialog-body"></div></dialog>
+  <dialog id="shop-dialog" aria-labelledby="shop-title">
+    <button id="shop-close" class="dialog-close round" type="button" aria-label="Закрыть оформление"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <h2 id="shop-title">Оформление бухты</h2>
+    <div class="shop-postcard" data-sample="moon" role="img" aria-label="Лунная бухта. Месяц над светящимися волнами и фонари пляжного бара.">
+      <div class="sample-crew" aria-hidden="true"><img src="assets/face-captain.webp" alt=""><img src="assets/face-singer.webp" alt=""><img src="assets/face-dancer.webp" alt=""></div>
+    </div>
+    <div class="theme-picker" role="group" aria-label="Примерить оформление">
+      <button type="button" data-theme-pick="day" aria-pressed="false">Закат</button>
+      <button type="button" data-theme-pick="moon" aria-pressed="true">Лунная бухта</button>
+    </div>
+    <p id="shop-detail"></p>
+    <button type="button" class="dialog-main" id="shop-buy" hidden></button>
+    <button type="button" class="dialog-main" id="shop-equip" hidden>Выбрать оформление</button>
+    <p class="shop-status" id="shop-status" role="status" aria-live="polite"></p>
+    <button type="button" class="dialog-alt" id="shop-refresh" hidden>Проверить покупку</button>
+    <button type="button" class="shop-reset" id="shop-reset" hidden>Я не оплачивал эту покупку</button>
+  </dialog>
   <noscript>Для игры включите JavaScript в браузере.</noscript>
 </body>
 </html>
